@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import ca.georgebrown.studygroupfinder.BuildConfig
 import ca.georgebrown.studygroupfinder.ui.components.AppTopBar
 import ca.georgebrown.studygroupfinder.ui.components.InfoRow
 import ca.georgebrown.studygroupfinder.ui.components.SectionCard
@@ -41,7 +42,8 @@ fun AboutScreen(onBack: () -> Unit) {
         ) {
             Icon(Icons.AutoMirrored.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(72.dp))
             Text("Campus Study Group Finder", style = MaterialTheme.typography.titleLarge)
-            Text("Version 1.0 (Prototype 1)", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Read from versionName in app/build.gradle.kts, so the About screen can never drift from the real build.
+            Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 "Find and organize study sessions with classmates at George Brown College.",
                 style = MaterialTheme.typography.bodyLarge,

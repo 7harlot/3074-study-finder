@@ -23,8 +23,8 @@ android {
         applicationId = "ca.georgebrown.studygroupfinder"
         minSdk = 26 // Android 8.0, as stated in the design proposal (Section 9)
         targetSdk = 35
-        versionCode = 2 // Incremented sequentially per Sept 14 lecture notes
-        versionName = "0.2.0-functional"
+        versionCode = 3 // Incremented sequentially per Sept 14 lecture notes
+        versionName = "1.0" // Final release (FR-14). AboutScreen reads this via BuildConfig.VERSION_NAME.
 
         // Fills ${MAPS_API_KEY} in AndroidManifest.xml (placeholder pattern from Oct 16 Lab Notes, Section 13.1).
         manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey

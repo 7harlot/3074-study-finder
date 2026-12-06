@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ca.georgebrown.studygroupfinder.data.repository.SessionRepository
 import ca.georgebrown.studygroupfinder.ui.components.AppTextField
 import ca.georgebrown.studygroupfinder.ui.components.AppTopBar
+import ca.georgebrown.studygroupfinder.ui.components.MissingContent
 import ca.georgebrown.studygroupfinder.ui.components.PrimaryButton
 import ca.georgebrown.studygroupfinder.ui.components.SessionCard
 import ca.georgebrown.studygroupfinder.ui.theme.Dimens
@@ -132,11 +133,8 @@ fun FeedScreen(
                         else ->
                             "No upcoming study sessions right now. Tap + Create to host one!"
                     }
-                    Text(
-                        text = emptyMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    // Same empty-state look as My Sessions and Session Details (B4 consistency pass).
+                    MissingContent(emptyMessage)
                 }
             }
             items(items = visible, key = { it.sessionId }) { session ->

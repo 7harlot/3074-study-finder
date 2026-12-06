@@ -1,5 +1,6 @@
 package ca.georgebrown.studygroupfinder.ui.navigation
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +69,10 @@ fun AppNavHost(
         NavHost(
             navController = navController,
             startDestination = Routes.SPLASH,
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            // consumeWindowInsets tells child screens the Scaffold already padded for the nav bar / bottom bar.
+            // Without it, a screen's imePadding() adds the keyboard height ON TOP of that padding, leaving a
+            // gap above the keyboard on forms (Login, Create/Edit Session, Edit Profile).
+            modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             composable(Routes.SPLASH) {
                 val vm: SplashViewModel = viewModel(factory = SplashViewModel.factory(container.authRepository))
