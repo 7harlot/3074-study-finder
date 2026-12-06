@@ -30,9 +30,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,8 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ca.georgebrown.studygroupfinder.data.model.LocationType
 import ca.georgebrown.studygroupfinder.data.model.StudySession
-import ca.georgebrown.studygroupfinder.data.repository.SessionRepository
-import ca.georgebrown.studygroupfinder.data.repository.SessionResult
 import ca.georgebrown.studygroupfinder.ui.components.AppTopBar
 import ca.georgebrown.studygroupfinder.ui.components.InfoRow
 import ca.georgebrown.studygroupfinder.ui.components.MissingContent
@@ -58,7 +56,7 @@ import ca.georgebrown.studygroupfinder.ui.components.seatsText
 import ca.georgebrown.studygroupfinder.ui.map.geoPoint
 import ca.georgebrown.studygroupfinder.ui.theme.Dimens
 import ca.georgebrown.studygroupfinder.ui.util.formatSessionDateLong
-import kotlinx.coroutines.launch
+
 
 
 /**
@@ -67,22 +65,28 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun SessionDetailsScreen(
-    sessionId: String,
-    sessionRepository: SessionRepository,
-    currentUserId: String?,
+    viewModel: SessionDetailsViewModel,
     onBack: () -> Unit,
     onViewMap: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sessions by sessionRepository.sessions.collectAsStateWithLifecycle()
-    val session = sessions.firstOrNull { it.sessionId == sessionId } ?: sessionRepository.getSession(sessionId)
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val session = uiState.session
+    val currentUserId = uiState.currentUserId
+    val isProcessing = uiState.isProcessing
+    val actionError = uiState.actionError
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
-    var isProcessing by rememberSaveable { mutableStateOf(false) }
-    var actionError by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uiState.toastMessage) {
+        val msg = uiState.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        viewModel.consumeToast()
+    }
+    LaunchedEffect(uiState.deleted) {
+        if (uiState.deleted) onBack()
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         AppTopBar(title = "Session Details", onBack = onBack)
@@ -163,33 +167,7 @@ fun SessionDetailsScreen(
                         else -> "Join session"
                     },
                     enabled = !isProcessing && (joined || !session.isFull),
-                    onClick = {
-                        val uid = currentUserId
-                        if (uid.isNullOrBlank()) {
-                            actionError = "Please sign in to join or leave a session."
-                            return@PrimaryButton
-                        }
-                        isProcessing = true
-                        actionError = null
-                        scope.launch {
-                            val wasJoining = !joined
-                            val result = if (joined) {
-                                sessionRepository.leaveSession(session.sessionId, uid)
-                            } else {
-                                sessionRepository.joinSession(session.sessionId, uid)
-                            }
-                            isProcessing = false
-                            when (result) {
-                                is SessionResult.Success -> {
-                                    val msg = if (wasJoining) "Joined study session" else "Left study session"
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                }
-                                is SessionResult.Error -> {
-                                    actionError = result.message
-                                }
-                            }
-                        }
-                    },
+                    onClick = viewModel::toggleAttendance,
                 )
             }
 
@@ -215,7 +193,10 @@ fun SessionDetailsScreen(
 
             SecondaryButton(
                 text = "Share",
-                onClick = { shareSessionByEmail(context, session) },
+                onClick = {
+                    val content = buildSessionShare(session, formatSessionDateLong(session.startAtMillis))
+                    context.shareSession(content)
+                },
                 icon = Icons.Outlined.Share,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -229,17 +210,8 @@ fun SessionDetailsScreen(
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            val uid = currentUserId.orEmpty()
                             showDeleteDialog = false
-                            scope.launch {
-                                when (val res = sessionRepository.deleteSession(session.sessionId, uid)) {
-                                    is SessionResult.Success -> {
-                                        Toast.makeText(context, "Session deleted", Toast.LENGTH_LONG).show()
-                                        onBack()
-                                    }
-                                    is SessionResult.Error -> actionError = res.message
-                                }
-                            }
+                            viewModel.deleteSession()
                         }
                     ) { Text("Delete") }
                 },
@@ -259,43 +231,6 @@ private fun startIfAvailable(context: Context, intent: Intent) {
     }
 }
 
-private fun shareSessionByEmail(context: Context, session: StudySession) {
-    val locationDetails = if (session.locationType == LocationType.ONLINE) {
-        "Online (${session.meetingUrl})"
-    } else {
-        "${session.campusName} - ${session.locationLabel}"
-    }
-    val subject = "Study Session: ${session.courseCode} - ${session.topic}"
-    val body = buildString {
-        appendLine("Join our George Brown College study session!")
-        appendLine()
-        appendLine("Course: ${session.courseCode}")
-        appendLine("Topic: ${session.topic}")
-        appendLine("When: ${formatSessionDateLong(session.startAtMillis)}")
-        appendLine("Where: $locationDetails")
-        appendLine("Organizer: ${session.organizerName}")
-        appendLine("Seats Available: ${session.seatsAvailable} of ${session.maxParticipants}")
-        if (session.description.isNotBlank()) {
-            appendLine()
-            appendLine("Details: ${session.description}")
-        }
-    }
-    val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
-        data = Uri.parse("mailto:")
-        putExtra(Intent.EXTRA_SUBJECT, subject)
-        putExtra(Intent.EXTRA_TEXT, body)
-    }
-    try {
-        context.startActivity(emailIntent)
-    } catch (_: ActivityNotFoundException) {
-        val fallbackShare = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, subject)
-            putExtra(Intent.EXTRA_TEXT, body)
-        }
-        startIfAvailable(context, Intent.createChooser(fallbackShare, "Share study session"))
-    }
-}
 
 @Composable
 private fun LabeledLine(label: String, value: String) {
