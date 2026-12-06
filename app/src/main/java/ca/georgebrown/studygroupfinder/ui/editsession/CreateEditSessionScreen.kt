@@ -67,19 +67,29 @@ import ca.georgebrown.studygroupfinder.ui.util.formatTimeOnly
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.TimeZone
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateEditSessionScreen(
     existing: StudySession?,
-    sessionRepository: SessionRepository,
+    viewModel: CreateEditSessionViewModel,
     currentUser: User?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isEdit = existing != null
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val isSaving = uiState.isSaving
+    val validationError = uiState.validationError
+
+    LaunchedEffect(uiState.savedMessage) {
+        val msg = uiState.savedMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        onBack()
+    }
 
     // New sessions start from "tomorrow at 3:00 PM" so the pickers open somewhere sensible.
     val defaultStartMillis = existing?.startAtMillis ?: Calendar.getInstance().apply {
@@ -100,9 +110,6 @@ fun CreateEditSessionScreen(
     var room by rememberSaveable { mutableStateOf(existing?.locationLabel.orEmpty()) }
     var meetingLink by rememberSaveable { mutableStateOf(existing?.meetingUrl.orEmpty()) }
     var maxParticipants by rememberSaveable { mutableStateOf(existing?.maxParticipants?.toString() ?: "6") }
-
-    var validationError by rememberSaveable { mutableStateOf<String?>(null) }
-    var isSaving by rememberSaveable { mutableStateOf(false) }
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
 
@@ -121,21 +128,21 @@ fun CreateEditSessionScreen(
             SectionHeading("Session info")
             AppTextField(
                 value = courseCode,
-                onValueChange = { courseCode = it.uppercase(); validationError = null },
+                onValueChange = { courseCode = it.uppercase(); viewModel.clearError() },
                 label = "Course code",
                 placeholder = "COMP3074",
                 leadingIcon = Icons.Outlined.Book,
             )
             AppTextField(
                 value = topic,
-                onValueChange = { topic = it; validationError = null },
+                onValueChange = { topic = it; viewModel.clearError() },
                 label = "Topic",
                 placeholder = "Midterm Exam Review",
                 leadingIcon = Icons.Outlined.Title,
             )
             AppTextField(
                 value = description,
-                onValueChange = { description = it; validationError = null },
+                onValueChange = { description = it; viewModel.clearError() },
                 label = "Description",
                 placeholder = "Describe the session here",
                 leadingIcon = Icons.AutoMirrored.Outlined.Notes,
@@ -171,7 +178,7 @@ fun CreateEditSessionScreen(
                         typeIndex = 0
                         campus = choice
                     }
-                    validationError = null
+                    viewModel.clearError()
                 },
                 leadingIcon = Icons.Outlined.Place,
             )
@@ -180,14 +187,14 @@ fun CreateEditSessionScreen(
                     label = "Room",
                     options = SessionLocationOptions.rooms,
                     selected = room,
-                    onSelect = { room = it; validationError = null },
+                    onSelect = { room = it; viewModel.clearError() },
                     placeholder = "Choose a room",
                     leadingIcon = Icons.Outlined.MeetingRoom,
                 )
             } else {
                 AppTextField(
                     value = meetingLink,
-                    onValueChange = { meetingLink = it; validationError = null },
+                    onValueChange = { meetingLink = it; viewModel.clearError() },
                     label = "Meeting link",
                     placeholder = "https://meet.google.com/...",
                     leadingIcon = Icons.Outlined.Link,
@@ -200,7 +207,7 @@ fun CreateEditSessionScreen(
                 value = maxParticipants,
                 onValueChange = { new ->
                     maxParticipants = new.filter { it.isDigit() }.take(2)
-                    validationError = null
+                    viewModel.clearError()
                 },
                 label = "Maximum participants (2–20)",
                 leadingIcon = Icons.Outlined.Groups,
@@ -231,67 +238,20 @@ fun CreateEditSessionScreen(
                     icon = Icons.Outlined.Check,
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        val error = validateSessionInput(
+                        viewModel.saveSession(
+                            existing = existing,
+                            currentUser = currentUser,
                             courseCode = courseCode,
                             topic = topic,
+                            description = description,
                             hasSelectedDateTime = hasSelectedDate && hasSelectedTime,
                             startAtMillis = startAtMillis,
-                            nowMillis = System.currentTimeMillis(),
                             isOnline = typeIndex == 1,
                             campus = campus,
                             room = room,
                             meetingLink = meetingLink,
                             maxParticipantsStr = maxParticipants,
-                            currentParticipantCount = existing?.participantIds?.size ?: 1,
                         )
-                        if (error != null) {
-                            validationError = error
-                            return@PrimaryButton
-                        }
-                        val user = currentUser
-                        if (user == null) {
-                            validationError = "You must be signed in to save a session."
-                            return@PrimaryButton
-                        }
-
-                        val maxSeats = maxParticipants.toIntOrNull() ?: 2
-                        val locationType = if (typeIndex == 1) LocationType.ONLINE else LocationType.ON_CAMPUS
-                        val sessionToSave = StudySession(
-                            sessionId = existing?.sessionId.orEmpty(),
-                            creatorId = existing?.creatorId ?: user.userId,
-                            organizerName = existing?.organizerName ?: user.name.ifBlank { user.email },
-                            courseCode = courseCode.trim().uppercase(),
-                            topic = topic.trim(),
-                            description = description.trim(),
-                            startAtMillis = startAtMillis,
-                            locationType = locationType,
-                            campusName = if (locationType == LocationType.ON_CAMPUS) campus.trim() else "",
-                            locationLabel = if (locationType == LocationType.ON_CAMPUS) room.trim() else "",
-                            meetingUrl = if (locationType == LocationType.ONLINE) meetingLink.trim() else "",
-                            latitude = existing?.latitude,
-                            longitude = existing?.longitude,
-                            maxParticipants = maxSeats,
-                            participantIds = existing?.participantIds ?: listOf(user.userId),
-                        )
-
-                        isSaving = true
-                        validationError = null
-                        scope.launch {
-                            val result = if (isEdit) {
-                                sessionRepository.updateSession(sessionToSave, requesterId = user.userId)
-                            } else {
-                                sessionRepository.createSession(sessionToSave)
-                            }
-                            isSaving = false
-                            when (result) {
-                                is SessionResult.Success -> {
-                                    val msg = if (isEdit) "Session updated" else "Session created"
-                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                    onBack()
-                                }
-                                is SessionResult.Error -> validationError = result.message
-                            }
-                        }
                     },
                 )
             }
@@ -335,7 +295,7 @@ fun CreateEditSessionScreen(
                             }
                             startAtMillis = localCal.timeInMillis
                             hasSelectedDate = true
-                            validationError = null
+                            viewModel.clearError()
                         }
                         showDatePicker = false
                     }
@@ -372,7 +332,7 @@ fun CreateEditSessionScreen(
                         }
                         startAtMillis = updatedCal.timeInMillis
                         hasSelectedTime = true
-                        validationError = null
+                        viewModel.clearError()
                         showTimePicker = false
                     }
                 ) { Text("OK") }
@@ -430,7 +390,7 @@ internal fun validateSessionInput(
 object SessionLocationOptions {
     const val DEFAULT_CAMPUS = "Casa Loma"
     const val ONLINE = "Online"
-    val campusChoices = listOf(DEFAULT_CAMPUS, ONLINE)
+    val campusChoices = listOf(DEFAULT_CAMPUS, "St. James", "Waterfront", ONLINE)
     val rooms = listOf("Study Room 1", "Study Room 2", "Study Room 3")
 }
 

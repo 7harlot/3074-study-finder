@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ca.georgebrown.studygroupfinder.data.repository.SessionRepository
 import ca.georgebrown.studygroupfinder.ui.components.AppTextField
 import ca.georgebrown.studygroupfinder.ui.components.AppTopBar
 import ca.georgebrown.studygroupfinder.ui.components.MissingContent
@@ -52,29 +51,16 @@ import java.util.TimeZone
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedScreen(
-    sessionRepository: SessionRepository,
+    viewModel: FeedViewModel,
     onOpenSession: (String) -> Unit,
     onCreateSession: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sessions by sessionRepository.sessions.collectAsStateWithLifecycle()
-    var query by rememberSaveable { mutableStateOf("") }
-    var selectedDateMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val query = state.query
+    val selectedDateMillis = state.selectedDateMillis
+    val visible = state.visibleSessions
     var showDatePicker by rememberSaveable { mutableStateOf(false) }
-
-    val now = System.currentTimeMillis() - (60 * 60 * 1000L)
-    val visible = sessions
-        .filter { it.startAtMillis >= now }
-        .filter {
-            query.isBlank() ||
-                    it.courseCode.contains(query.trim(), ignoreCase = true) ||
-                    it.topic.contains(query.trim(), ignoreCase = true)
-        }
-        .filter { session ->
-            val filterDate = selectedDateMillis ?: return@filter true
-            isSameLocalDay(session.startAtMillis, filterDate)
-        }
-        .sortedBy { it.startAtMillis }
 
     Column(modifier = modifier.fillMaxSize()) {
         AppTopBar(title = "Study Sessions")
@@ -84,7 +70,7 @@ fun FeedScreen(
         ) {
             AppTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = viewModel::onQueryChange,
                 label = "Search course code or topic",
                 leadingIcon = Icons.Outlined.Search,
             )
@@ -92,11 +78,7 @@ fun FeedScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { showDatePicker = true }
-                ) {
+                Box(modifier = Modifier.weight(1f)) {
                     AppTextField(
                         value = selectedDateMillis?.let { formatDateOnly(it) }.orEmpty(),
                         onValueChange = {},
@@ -105,9 +87,14 @@ fun FeedScreen(
                         leadingIcon = Icons.Outlined.CalendarMonth,
                         readOnly = true,
                     )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clickable { showDatePicker = true }
+                    )
                 }
                 if (selectedDateMillis != null) {
-                    IconButton(onClick = { selectedDateMillis = null }) {
+                    IconButton(onClick = { viewModel.onDateSelected(null) }) {
                         Icon(
                             imageVector = Icons.Outlined.Clear,
                             contentDescription = "Clear date filter",
@@ -172,7 +159,7 @@ fun FeedScreen(
                                 set(Calendar.SECOND, 0)
                                 set(Calendar.MILLISECOND, 0)
                             }
-                            selectedDateMillis = localCal.timeInMillis
+                            viewModel.onDateSelected(localCal.timeInMillis)
                         }
                         showDatePicker = false
                     }
