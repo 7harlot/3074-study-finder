@@ -21,7 +21,6 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -32,6 +31,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ca.georgebrown.studygroupfinder.ui.components.AppTextField
 import ca.georgebrown.studygroupfinder.ui.components.AppTopBar
@@ -43,10 +46,8 @@ import ca.georgebrown.studygroupfinder.ui.util.formatDateOnly
 import java.util.Calendar
 import java.util.TimeZone
 
-
 /**
- * Screen 3: Session Feed (Home). Prototype 1: lists sample sessions with a simple text filter.
- * Munir replaces the filter and data source with the Firestore-backed ViewModel (FR-05, FR-06, FR-15).
+ * Screen 3: Session Feed (Home). Lists upcoming sessions with course/topic search and date filter (FR-05, FR-06, FR-15).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,19 +79,30 @@ fun FeedScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val dateText = selectedDateMillis?.let { formatDateOnly(it) }.orEmpty()
+                val dateSpokenText = if (dateText.isBlank()) {
+                    "Date filter, tap to filter by date"
+                } else {
+                    "Date filter: $dateText"
+                }
                 Box(modifier = Modifier.weight(1f)) {
-                    AppTextField(
-                        value = selectedDateMillis?.let { formatDateOnly(it) }.orEmpty(),
-                        onValueChange = {},
-                        label = "Date filter (optional)",
-                        placeholder = "Tap to filter by date",
-                        leadingIcon = Icons.Outlined.CalendarMonth,
-                        readOnly = true,
-                    )
+                    Box(Modifier.clearAndSetSemantics {}) {
+                        AppTextField(
+                            value = dateText,
+                            onValueChange = {},
+                            label = "Date filter (optional)",
+                            placeholder = "Tap to filter by date",
+                            leadingIcon = Icons.Outlined.CalendarMonth,
+                            readOnly = true,
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .matchParentSize()
-                            .clickable { showDatePicker = true }
+                            .semantics { contentDescription = dateSpokenText }
+                            .clickable(onClickLabel = "Pick date filter", role = Role.Button) {
+                                showDatePicker = true
+                            }
                     )
                 }
                 if (selectedDateMillis != null) {
@@ -112,15 +124,15 @@ fun FeedScreen(
                 item {
                     val emptyMessage = when {
                         query.isNotBlank() && selectedDateMillis != null ->
-                            "No sessions match \"$query\" on ${formatDateOnly(selectedDateMillis!!)}."
+                            "No sessions match \"$query\" on ${formatDateOnly(selectedDateMillis)}."
                         query.isNotBlank() ->
                             "No sessions match \"$query\"."
                         selectedDateMillis != null ->
-                            "No sessions scheduled on ${formatDateOnly(selectedDateMillis!!)}."
+                            "No sessions scheduled on ${formatDateOnly(selectedDateMillis)}."
                         else ->
                             "No upcoming study sessions right now. Tap + Create to host one!"
                     }
-                    // Same empty-state look as My Sessions and Session Details (B4 consistency pass).
+                    // Same empty-state look as My Sessions and Session Details
                     MissingContent(emptyMessage)
                 }
             }

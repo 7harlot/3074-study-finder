@@ -69,6 +69,9 @@ import java.util.Calendar
 import java.util.TimeZone
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -407,19 +410,23 @@ private fun PickerField(
     icon: ImageVector,
     onClick: () -> Unit,
 ) {
+    val spokenText = if (value.isBlank()) "$label, $placeholder" else "$label: $value"
     Box(Modifier.fillMaxWidth()) {
-        AppTextField(
-            value = value,
-            onValueChange = {},
-            label = label,
-            placeholder = placeholder,
-            leadingIcon = icon,
-            readOnly = true,
-            trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, contentDescription = null) },
-        )
+        Box(Modifier.clearAndSetSemantics {}) {
+            AppTextField(
+                value = value,
+                onValueChange = {},
+                label = label,
+                placeholder = placeholder,
+                leadingIcon = icon,
+                readOnly = true,
+                trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, contentDescription = null) },
+            )
+        }
         Box(
             Modifier
                 .matchParentSize()
+                .semantics { contentDescription = spokenText }
                 .clickable(onClickLabel = "Pick ${label.lowercase()}", role = Role.Button, onClick = onClick),
         )
     }
