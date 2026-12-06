@@ -49,12 +49,13 @@ import ca.georgebrown.studygroupfinder.data.repository.SessionRepository
 import ca.georgebrown.studygroupfinder.data.repository.SessionResult
 import ca.georgebrown.studygroupfinder.ui.components.AppTopBar
 import ca.georgebrown.studygroupfinder.ui.components.InfoRow
-import ca.georgebrown.studygroupfinder.ui.components.MapPlaceholder
 import ca.georgebrown.studygroupfinder.ui.components.MissingContent
 import ca.georgebrown.studygroupfinder.ui.components.PrimaryButton
 import ca.georgebrown.studygroupfinder.ui.components.SecondaryButton
 import ca.georgebrown.studygroupfinder.ui.components.SectionCard
+import ca.georgebrown.studygroupfinder.ui.components.SessionLocationMap
 import ca.georgebrown.studygroupfinder.ui.components.seatsText
+import ca.georgebrown.studygroupfinder.ui.map.geoPoint
 import ca.georgebrown.studygroupfinder.ui.theme.Dimens
 import ca.georgebrown.studygroupfinder.ui.util.formatSessionDateLong
 import kotlinx.coroutines.launch
@@ -114,9 +115,14 @@ fun SessionDetailsScreen(
             }
 
             if (session.locationType == LocationType.ON_CAMPUS) {
-                MapPlaceholder(
+                // Live preview pin (FR-11). interactive = false so the map doesn't steal scroll gestures
+                // from this screen; "View Map" opens the full, pannable map. SessionLocationMap draws
+                // MapPlaceholder by itself when MAPS_API_KEY is missing or the session has no coordinates.
+                SessionLocationMap(
+                    destination = session.geoPoint,
                     destinationLabel = session.locationLabel,
-                    modifier = Modifier.fillMaxWidth().height(140.dp),
+                    interactive = false,
+                    modifier = Modifier.fillMaxWidth().height(160.dp),
                 )
                 SecondaryButton(
                     text = "View Map",

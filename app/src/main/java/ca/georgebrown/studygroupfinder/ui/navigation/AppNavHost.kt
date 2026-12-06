@@ -1,5 +1,6 @@
 package ca.georgebrown.studygroupfinder.ui.navigation
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -61,14 +62,17 @@ fun AppNavHost(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (showBottomBar) {
-                BottomNavBar(selectedTab = selectedTab, onTabSelected = { navController.navigateToTab(it) })
+                BottomNavBar(selectedTab = selectedTab, onTabSelected = { navController.navigateToTab(it, selectedTab) })
             }
         },
     ) { innerPadding ->
         NavHost(
             navController = navController,
             startDestination = Routes.SPLASH,
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            // consumeWindowInsets tells child screens the Scaffold already padded for the nav bar / bottom bar.
+            // Without it, a screen's imePadding() adds the keyboard height ON TOP of that padding, leaving a
+            // gap above the keyboard on forms (Login, Create/Edit Session, Edit Profile).
+            modifier = Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             composable(Routes.SPLASH) {
                 val vm: SplashViewModel = viewModel(factory = SplashViewModel.factory(container.authRepository))
@@ -176,8 +180,15 @@ private fun tabFor(route: String?): TopLevelTab? = when (route) {
     else -> null
 }
 
-/** Standard bottom-bar behaviour: one copy of each tab, state restored when you come back. */
-private fun NavHostController.navigateToTab(tab: TopLevelTab) {
+/**
+ * Standard bottom-bar behaviour: one copy of each tab, state restored when you come back.
+ * Tapping the tab you're already in goes back to that tab's top screen (e.g. Session Details -> Feed).
+ * Without that check, saveState + restoreState would save and then restore the same Details screen,
+ * so the tap looked like it did nothing.
+ */
+private fun NavHostController.navigateToTab(tab: TopLevelTab, currentTab: TopLevelTab?) {
+    // popBackStack returns false if the tab's root isn't on the stack; then fall through to a normal navigate.
+    if (tab == currentTab && popBackStack(tab.route, inclusive = false)) return
     navigate(tab.route) {
         // Feed is the root of the signed-in back stack (Splash/Login are cleared on sign-in).
         popUpTo(Routes.FEED) { saveState = true }

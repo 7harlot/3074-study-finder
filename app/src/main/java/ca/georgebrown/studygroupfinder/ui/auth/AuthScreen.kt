@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ca.georgebrown.studygroupfinder.data.repository.LocalAuthRepository
+import ca.georgebrown.studygroupfinder.di.AppContainer
 import ca.georgebrown.studygroupfinder.ui.components.AppTextField
 import ca.georgebrown.studygroupfinder.ui.components.PrimaryButton
 import ca.georgebrown.studygroupfinder.ui.components.SegmentedToggle
@@ -157,8 +158,13 @@ fun AuthScreen(
         )
         Spacer(Modifier.height(Dimens.ItemSpacing))
         Text(
-            if (isSignUp) "Use your George Brown email. You'll stay signed in until you sign out."
-            else "Demo account: ${LocalAuthRepository.DEMO_EMAIL} / ${LocalAuthRepository.DEMO_PASSWORD}",
+            when {
+                isSignUp -> "Use your George Brown email. You'll stay signed in until you sign out."
+                // The demo login only exists in the offline LocalAuthRepository. With Firebase it would be a
+                // wrong (and public) password, so point new users at Sign Up instead.
+                AppContainer.USE_FIREBASE_AUTH -> "New here? Tap Sign Up to create an account."
+                else -> "Demo account: ${LocalAuthRepository.DEMO_EMAIL} / ${LocalAuthRepository.DEMO_PASSWORD}"
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
