@@ -33,6 +33,9 @@ import ca.georgebrown.studygroupfinder.ui.profile.ProfileScreen
 import ca.georgebrown.studygroupfinder.ui.profile.ProfileViewModel
 import ca.georgebrown.studygroupfinder.ui.splash.SplashScreen
 import ca.georgebrown.studygroupfinder.ui.splash.SplashViewModel
+import ca.georgebrown.studygroupfinder.ui.details.SessionDetailsViewModel
+import ca.georgebrown.studygroupfinder.ui.editsession.CreateEditSessionViewModel
+import ca.georgebrown.studygroupfinder.ui.feed.FeedViewModel
 
 /**
  * The whole navigation graph in one place (Section 5 nav diagram).
@@ -90,8 +93,9 @@ fun AppNavHost(
                 )
             }
             composable(Routes.FEED) {
+                val vm: FeedViewModel = viewModel(factory = FeedViewModel.factory(container.sessionRepository))
                 FeedScreen(
-                    sessionRepository = container.sessionRepository,
+                    viewModel = vm,
                     onOpenSession = { navController.navigate(Routes.sessionDetails(it)) },
                     onCreateSession = { navController.navigate(Routes.createSession()) },
                 )
@@ -101,10 +105,11 @@ fun AppNavHost(
                 arguments = listOf(navArgument(Routes.ARG_SESSION_ID) { type = NavType.StringType }),
             ) { entry ->
                 val sessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID).orEmpty()
+                val vm: SessionDetailsViewModel = viewModel(
+                    factory = SessionDetailsViewModel.factory(sessionId, container.sessionRepository, container.authRepository),
+                )
                 SessionDetailsScreen(
-                    sessionId = sessionId,
-                    sessionRepository = container.sessionRepository,
-                    currentUserId = signedInUser?.userId,
+                    viewModel = vm,
                     onBack = { navController.popBackStack() },
                     onViewMap = { navController.navigate(Routes.sessionMap(sessionId)) },
                     onEdit = { navController.navigate(Routes.editSession(sessionId)) },
@@ -131,9 +136,12 @@ fun AppNavHost(
             ) { entry ->
                 val sessionId = entry.arguments?.getString(Routes.ARG_SESSION_ID)
                 val existing = sessionId?.let { id -> sessions.firstOrNull { it.sessionId == id } }
+                val vm: CreateEditSessionViewModel = viewModel(
+                    factory = CreateEditSessionViewModel.factory(container.sessionRepository),
+                )
                 CreateEditSessionScreen(
                     existing = existing,
-                    sessionRepository = container.sessionRepository,
+                    viewModel = vm,
                     currentUser = signedInUser,
                     onBack = { navController.popBackStack() },
                 )
