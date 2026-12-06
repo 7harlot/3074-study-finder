@@ -31,7 +31,7 @@ class AuthViewModelTest {
     @Test fun `invalid login shows field errors without authenticating`() = runTest(dispatcher) {
         val vm = AuthViewModel(FakeAuth())
         vm.onEmailChange("not-an-email")
-        vm.onPasswordChange("123")
+        vm.onPasswordChange("")
         vm.submit()
 
         assertNotNull(vm.uiState.value.emailError)
