@@ -62,7 +62,7 @@ fun AppNavHost(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (showBottomBar) {
-                BottomNavBar(selectedTab = selectedTab, onTabSelected = { navController.navigateToTab(it) })
+                BottomNavBar(selectedTab = selectedTab, onTabSelected = { navController.navigateToTab(it, selectedTab) })
             }
         },
     ) { innerPadding ->
@@ -180,8 +180,15 @@ private fun tabFor(route: String?): TopLevelTab? = when (route) {
     else -> null
 }
 
-/** Standard bottom-bar behaviour: one copy of each tab, state restored when you come back. */
-private fun NavHostController.navigateToTab(tab: TopLevelTab) {
+/**
+ * Standard bottom-bar behaviour: one copy of each tab, state restored when you come back.
+ * Tapping the tab you're already in goes back to that tab's top screen (e.g. Session Details -> Feed).
+ * Without that check, saveState + restoreState would save and then restore the same Details screen,
+ * so the tap looked like it did nothing.
+ */
+private fun NavHostController.navigateToTab(tab: TopLevelTab, currentTab: TopLevelTab?) {
+    // popBackStack returns false if the tab's root isn't on the stack; then fall through to a normal navigate.
+    if (tab == currentTab && popBackStack(tab.route, inclusive = false)) return
     navigate(tab.route) {
         // Feed is the root of the signed-in back stack (Splash/Login are cleared on sign-in).
         popUpTo(Routes.FEED) { saveState = true }

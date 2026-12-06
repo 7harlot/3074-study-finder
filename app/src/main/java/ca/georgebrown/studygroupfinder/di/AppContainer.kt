@@ -23,7 +23,8 @@ class AppContainer(context: Context) {
         if (USE_FIRESTORE_SESSIONS) FirestoreSessionRepository() else FakeSessionRepository()
 
 
-    private companion object {
+    // Public so the Login screen can tell which auth backend is live (it hides the offline demo hint for Firebase).
+    companion object {
         /**
          * true = real Firebase accounts (needs Email/Password enabled in the Firebase console).
          * false = the offline prototype accounts, incl. the demo login, for demos without internet.
